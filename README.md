@@ -68,6 +68,31 @@ contains raw timings, predictions, environment and git state. Existing results a
 > The timing step refuses to start if the GPU is busy (more than 1000 MiB used or more than 10% utilization). On a desktop or WSL2 machine
 > with a display attached, set `RESTORMER_IDLE_MAX_MEM_MIB=3500`. The RTX 5060 Ti results used this setting.
 
+### Run a single variant: baseline vs. optimized
+
+After `run_quick.sh` has prepared `optimization_reference/` (or after `bash scripts/initialize_reference.sh --n 24`), use
+`scripts/run_experiment.py` to run any one variant by itself:
+
+```bash
+# Baseline: unmodified official model, FP16 Eager
+python scripts/run_experiment.py --name eager_fp16 --backend eager --precision fp16 --sizes 512
+
+# Baseline: plain torch.compile (TorchInductor default mode)
+python scripts/run_experiment.py --name inductor_fp16 --backend inductor --precision fp16 --sizes 512
+
+# Optimized: the final system
+python scripts/run_experiment.py --name final_fp16 --backend custom \
+    --adapter optimizations/full_system.py:build_best_qkfold --precision fp16 --sizes 512
+```
+
+Each run writes `optimization_results/YYYYMMDD-HHMM/<name>/gopro_<size>/`, which holds `summary.json` (latency, memory,
+first-forward/compile time, PSNR/SSIM against the sharp GT) and `per_image.csv`. Use `--sizes 256 512 1024` for all three sizes. Any other
+adapter in `optimizations/` (see `optimizations/README.md`) runs the same way, for example the intermediate versions
+`optimizations/gdfn_dwgate_rows.py:build_rows` and `optimizations/mdta_blockdiag.py:build_rows_loop_mdta`.
+
+Separate runs are timed at different moments. For a fair speedup, use `tools/open_items.py whole` (what `run_quick.sh` does). It runs
+the baseline and the optimized arms in one batch, in both orders, and adds fidelity against FP32 Eager.
+
 ### Using the final system in your own code
 
 ```python
