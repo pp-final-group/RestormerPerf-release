@@ -1,0 +1,21 @@
+# Python / environments
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Downloaded data, checkpoint and generated reference outputs (created by scripts/initialize_reference.sh)
+/optimization_reference/
+*.pth
+*.npy
+*.png
+*.zip
+
+# Experiment outputs (each run writes a new optimization_results/YYYYMMDD-HHMM/ folder)
+/optimization_results/
+
+# Compiler caches and profiler outputs
+torch_compile_debug/
+*.nsys-rep
+*.sqlite

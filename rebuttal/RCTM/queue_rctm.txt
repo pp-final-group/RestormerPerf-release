@@ -1,0 +1,4 @@
+# Reviewer RCTM 的 rebuttal 實驗；說明見 rebuttal/RCTM/README.md
+python rebuttal/RCTM/r3_mdta_microbench.py
+python rebuttal/RCTM/r2_selection.py
+python rebuttal/RCTM/r1_sessions.py --sessions 5 --sizes 256 512

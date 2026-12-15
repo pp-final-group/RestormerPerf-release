@@ -1,0 +1,52 @@
+# 論文實驗指令：所有環境依序執行本檔全部步驟（P0–P8）。說明見 paper_experiments/README.md。
+# 進度以指令文字為 key，重跑會從第一個未完成的步驟接續。
+# 每個計時步驟都含自己的 FP16 Eager：只報告同批相對 Eager 的倍數，不跨批、跨 GPU 比毫秒。
+# 正確性測試以 NVIDIA_TF32_OVERRIDE=0 停用 TF32（與量測協定一致）；否則在 Ampere 以後的 GPU 上，
+# cuDNN 的 TF32 卷積與自訂 FP32 路徑會差約 1e-3，FP32 比對會誤判失敗。
+# 以 tools/run_when_idle.py 執行時，[any-gpu] 步驟預設需 16 GB 可用記憶體；T4、5060 Ti 等 16 GB 以下的 GPU 須加 --dedicated。
+
+# ===== P0. Reference（每種 GPU 一份）與正確性（不計時）
+[any-gpu] [ -f optimization_reference/reference_index.json ] || (PYTORCH_ALLOC_CONF=expandable_segments:True bash scripts/initialize_reference.sh --n 24)
+[any-gpu] python scripts/verify_reference.py
+[any-gpu] NVIDIA_TF32_OVERRIDE=0 python colab/b_steps.py b2
+[any-gpu] NVIDIA_TF32_OVERRIDE=0 python tests/test_mdta_dwnorm.py
+[any-gpu] NVIDIA_TF32_OVERRIDE=0 python tests/test_full_system.py
+
+# ===== P1. 每張 GPU 的 tile 表（§3.3.2；repo 已有此 GPU 的表就略過），並以該表驗證 kernel
+# GPU 名稱由 torch 取得（跟著 run_when_idle 設定的 CUDA_VISIBLE_DEVICES；同一台機器插不同型號 GPU 時才不會取錯）
+[ -f "optimizations/gdfn_rows_configs/$(python -c "import re,torch;print(re.sub('[^a-z0-9]+','_',torch.cuda.get_device_name(0).lower()).strip('_'))").json" ] || python colab/b_steps.py b3
+[ -f "optimizations/mdta_dw_configs/$(python -c "import re,torch;print(re.sub('[^a-z0-9]+','_',torch.cuda.get_device_name(0).lower()).strip('_'))").json" ] || python tools/mdta_dw_sweep.py
+# check 需要上面的 GDFN tile 表：在表中每個形狀驗證 B-loop 與 B 逐位元相同，並檢查 Block-diagonal MDTA 的 FP16 誤差
+[any-gpu] NVIDIA_TF32_OVERRIDE=0 python tools/open_items.py check
+
+# ===== P2. 主要結果：各棒最終版與最終系統同批比較
+python tools/open_items.py whole --set main
+python tools/open_items.py whole --set main --reverse
+[any-gpu] python tools/open_items.py summary --set main
+
+# ===== P3. 最終系統的模組判定：qkfold 與 Residual Fusion 的 2x2 拆解
+python tools/open_items.py whole --set qk
+python tools/open_items.py whole --set qk --reverse
+[any-gpu] python tools/open_items.py summary --set qk
+
+# ===== P4. Methodology 其餘模組：Depthwise-Norm MDTA 與四項全開版本
+python tools/open_items.py whole --set full
+python tools/open_items.py whole --set full --reverse
+[any-gpu] python tools/open_items.py summary --set full
+
+# ===== P5. §3.1.1 的動機：plain Inductor 的 layout 退化，Hybrid 與 M1 各自的效果
+python tools/open_items.py whole --set baseline
+python tools/open_items.py whole --set baseline --reverse
+[any-gpu] python tools/open_items.py summary --set baseline
+
+# ===== P6. Kernel 時間分解（256²／512²，torch.profiler，與計時分開）
+python tools/open_items.py profile --only pf_eager pf_inductor pf_hybrid pf_hybrid_m1 pf_b_rows pf_bloop_mdta pf_final pf_b_mdta_dwnorm pf_best_qkfold_resfuse
+[any-gpu] python tools/profile_breakdown.py "$(dirname "$(ls -d optimization_results/*/pf_audit | tail -1)")" --arms pf_eager pf_inductor pf_hybrid pf_hybrid_m1 pf_b_rows pf_bloop_mdta pf_final pf_b_mdta_dwnorm pf_best_qkfold_resfuse
+
+# ===== P7. 256² 的分析（不計時、不使用 GPU；解釋小尺寸結果，不作優化，列為未來工作）
+# 由 P6 的 trace 計算每次 forward 的 kernel 數、host 端 launch 次數與時間
+[any-gpu] python tools/launch_count.py "$(dirname "$(ls -d optimization_results/*/pf_audit | tail -1)")" --arms pf_b_rows pf_bloop_mdta pf_final pf_best_qkfold_resfuse --sizes 256 512
+
+# ===== P8. 收集結果（不使用 GPU 計算）：依 paper_experiments/results/README.md 的格式整理到 results/<環境名稱>/
+# 環境名稱預設由 GPU 名稱產生（例如 GPU4090、GPUT4）；可在啟動佇列前以 RESULTS_ENV、RESULTS_OWNER、RESULTS_PLATFORM 指定
+[any-gpu] python tools/collect_results.py

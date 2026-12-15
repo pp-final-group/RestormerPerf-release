@@ -1,0 +1,3 @@
+# 以論文 P1 的 4090 tile 表重跑 RCTM 實驗（第一輪缺 4090 tile 表，且 r1 被其他使用者中斷）
+python rebuttal/RCTM/r2_selection.py
+python rebuttal/RCTM/r1_sessions.py --sessions 3 --sizes 256 512

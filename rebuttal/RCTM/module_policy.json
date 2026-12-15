@@ -1,0 +1,12 @@
+{
+  "_note": "Per-GPU optional modules for build_final_auto. Keys are torch.cuda.get_device_name() lowercased, non-alphanumerics -> '_'. resfuse = Residual Projection Fusion (Exp F): T4 +14.9% / +7.9% at 512/1024 (Table 5); RTX 5060 Ti -1.6% at 1024; RTX 4090 +3.8% / +0.9% (P4 fu_best vs fu_best_resfuse) and +3.5% / +0.4% on top of Exp E (rebuttal r2).",
+  "default": {
+    "resfuse": false
+  },
+  "tesla_t4": {
+    "resfuse": true
+  },
+  "nvidia_geforce_rtx_4090": {
+    "resfuse": true
+  }
+}

@@ -1,0 +1,7 @@
+# Install a CUDA-enabled PyTorch wheel appropriate for your NVIDIA driver/GPU
+# separately. Do not blindly replace the existing torch installation.
+numpy>=1.24
+Pillow>=9.5
+scikit-image>=0.21
+einops>=0.6
+# See the existing project's environment for any architecture-specific imports.
